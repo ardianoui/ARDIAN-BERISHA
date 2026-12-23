@@ -326,6 +326,7 @@
       }
       container.innerHTML = items.map(p => `
         <div class="item">
+        <button class="btn sm secondary" onclick="exportMonthCsv()">Esporta Excel (CSV)</button>
           <div>
             <div class="item-title">${escapeHtml(p.title)}</div>
             <div class="item-sub">${p.addedAt} • ${(p.size / 1024).toFixed(0)} KB</div>
@@ -383,6 +384,25 @@
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
+    function exportMonthCsv() {
+  const month = document.getElementById('month-filter').value;
+  const rows = getShifts().filter(s => !month || s.date.startsWith(month));
+  if (!rows.length) return toast('Nessun turno in questo mese');
+
+  const total = rows.reduce((sum, s) => sum + Number(s.hours || 0), 0);
+  let csv = 'Data;Cantiere;Ore\n';
+  rows.sort((a, b) => a.date.localeCompare(b.date)).forEach(s => {
+    csv += `${s.date};"${s.site.replace(/"/g, '""')}";${s.hours}\n`;
+  });
+  csv += `;;\nTOTALE MESE;;${total}\n`;
+
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `ore-${month || 'tutto'}.csv`;
+  a.click();
+  toast('Tabella CSV scaricata');
+}
   </script>
 </body>
 </html>
