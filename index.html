@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Diario Ore &amp; PDF</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0ea5e9" />
+  <link rel="apple-touch-icon" href="icon-512.png" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #334155;
+      --accent: #0ea5e9;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --ok: #10b981;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding-bottom: 84px; min-height: 100vh; }
+
+    header {
+      background: var(--surface); padding: 14px 16px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    header h1 { font-size: 16px; font-weight: 700; }
+    header span { font-size: 12px; color: var(--muted); }
+
+    main { padding: 16px; max-width: 620px; margin: 0 auto; }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .card {
+      background: var(--surface); border-radius: 14px; padding: 16px;
+      margin-bottom: 14px; border: 1px solid rgba(255,255,255,0.06);
+    }
+    .card h2 { font-size: 15px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .kpi { background: var(--surface); border-radius: 14px; padding: 14px; border: 1px solid rgba(255,255,255,0.06); }
+    .kpi .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+    .kpi .val { font-size: 24px; font-weight: 800; color: var(--accent); margin-top: 4px; }
+
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    input, select {
+      width: 100%; background: var(--bg); color: var(--text);
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 10px;
+      padding: 10px 12px; font-size: 14px;
+    }
+
+    .btn {
+      background: var(--accent); color: #062233; border: none; border-radius: 10px;
+      padding: 11px 14px; font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+    .btn.full { width: 100%; }
+    .btn.secondary { background: var(--surface-2); color: var(--text); }
+    .btn.danger { background: rgba(239,68,68,0.18); color: #fca5a5; }
+    .btn.sm { padding: 6px 10px; font-size: 12px; }
+
+    .item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px; background: rgba(15,23,42,0.55); border-radius: 10px; margin-bottom: 8px;
+    }
+    .item-title { font-size: 14px; font-weight: 600; }
+    .item-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+    .badge { background: rgba(14,165,233,0.16); color: #7dd3fc; font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 10px; }
+
+    nav {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: var(--surface); border-top: 1px solid rgba(255,255,255,0.08);
+      display: flex; justify-content: space-around; padding: 8px 4px 12px; z-index: 30;
+    }
+    .nav-btn {
+      background: none; border: none; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 11px; font-weight: 600; cursor: pointer; flex: 1;
+    }
+    .nav-btn.active { color: var(--accent); }
+
+    #toast {
+      position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%);
+      background: var(--ok); color: #052e16; font-weight: 700; font-size: 13px;
+      padding: 10px 16px; border-radius: 20px; display: none; z-index: 50;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Diario Ore &amp; PDF</h1>
+      <span>Archivio locale sul telefono</span>
+    </div>
+    <input type="month" id="month-filter" style="width:auto; padding:6px 10px; font-size:12px;" onchange="renderAll()" />
+  </header>
+
+  <main>
+    <section id="view-hours" class="view active">
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="lbl">Ore mese</div>
+          <div class="val" id="kpi-hours">0 h</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl">PDF salvati</div>
+          <div class="val" id="kpi-pdfs">0</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Nuovo turno</h2>
+        <div class="form-group">
+          <label>Data</label>
+          <input type="date" id="date-input" />
+        </div>
+        <div class="form-group">
+          <label>Cantiere / Luogo</label>
+          <input type="text" id="site-input" placeholder="Es. Cantiere Nord" />
+        </div>
+        <div class="form-group">
+          <label>Ore</label>
+          <input type="number" id="hours-input" min="0.5" max="24" step="0.5" value="8" />
+        </div>
+        <button class="btn full" onclick="saveShift()">Salva turno</button>
+      </div>
+
+      <div class="card">
+        <h2>Turni registrati</h2>
+        <div id="shifts-list"></div>
+      </div>
+    </section>
+
+    <section id="view-pdfs" class="view">
+      <div class="card">
+        <h2>Carica busta paga / documento PDF</h2>
+        <div class="form-group">
+          <label>Titolo</label>
+          <input type="text" id="pdf-title" placeholder="Es. Busta paga Gennaio" />
+        </div>
+        <div class="form-group">
+          <label>File PDF</label>
+          <input type="file" id="pdf-file" accept="application/pdf" />
+        </div>
+        <button class="btn full" onclick="savePdf()">Salva PDF sul telefono</button>
+      </div>
+
+      <div class="card">
+        <h2>I tuoi PDF</h2>
+        <div id="pdfs-list"></div>
+      </div>
+    </section>
+
+    <section id="view-backup" class="view">
+      <div class="card">
+        <h2>Backup ore &amp; cantieri</h2>
+        <p class="item-sub" style="margin-bottom:12px;">
+          Esporta un file JSON con i turni registrati (i PDF restano archiviati nel browser del dispositivo).
+        </p>
+        <button class="btn full" style="margin-bottom:8px;" onclick="exportBackup()">Scarica backup JSON</button>
+        <label for="import-file" class="btn full secondary" style="display:block; text-align:center;">Ripristina backup JSON</label>
+        <input type="file" id="import-file" accept="application/json" style="display:none;" onchange="importBackup(event)" />
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button class="nav-btn active" onclick="switchTab('hours', this)">⏱️<span>Ore</span></button>
+    <button class="nav-btn" onclick="switchTab('pdfs', this)">📄<span>PDF</span></button>
+    <button class="nav-btn" onclick="switchTab('backup', this)">💾<span>Backup</span></button>
+  </nav>
+
+  <div id="toast">Salvato</div>
+
+  <script>
+    const SHIFTS_KEY = 'personal_shifts_v1';
+    const DB_NAME = 'personal_pdf_db';
+    const STORE_NAME = 'pdfs';
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      setTimeout(() => (el.style.display = 'none'), 2200);
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById('view-' + name).classList.add('active');
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function getShifts() {
+      try { return JSON.parse(localStorage.getItem(SHIFTS_KEY) || '[]'); }
+      catch { return []; }
+    }
+
+    function setShifts(list) {
+      localStorage.setItem(SHIFTS_KEY, JSON.stringify(list));
+    }
+
+    function saveShift() {
+      const date = document.getElementById('date-input').value;
+      const site = document.getElementById('site-input').value.trim();
+      const hours = Number(document.getElementById('hours-input').value);
+      if (!date || !site || !hours || hours <= 0) return toast('Compila data, cantiere e ore');
+
+      const shifts = getShifts();
+      shifts.unshift({ id: Date.now(), date, site, hours });
+      setShifts(shifts);
+      document.getElementById('site-input').value = '';
+      renderShifts();
+      toast('Turno salvato');
+    }
+
+    function deleteShift(id) {
+      setShifts(getShifts().filter(s => s.id !== id));
+      renderShifts();
+      toast('Turno eliminato');
+    }
+
+    function renderShifts() {
+      const month = document.getElementById('month-filter').value;
+      const all = getShifts();
+      const filtered = month ? all.filter(s => s.date.startsWith(month)) : all;
+      const total = filtered.reduce((sum, s) => sum + Number(s.hours || 0), 0);
+      document.getElementById('kpi-hours').textContent = total + ' h';
+
+      const container = document.getElementById('shifts-list');
+      if (!filtered.length) {
+        container.innerHTML = '<div class="item-sub">Nessun turno per il periodo selezionato.</div>';
+        return;
+      }
+      container.innerHTML = filtered.map(s => `
+        <div class="item">
+          <div>
+            <div class="item-title">${escapeHtml(s.site)}</div>
+            <div class="item-sub">${s.date}</div>
+          </div>
+          <div class="actions">
+            <span class="badge">${s.hours} h</span>
+            <button class="btn sm danger" onclick="deleteShift(${s.id})">Elimina</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openDb() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function savePdf() {
+      const fileInput = document.getElementById('pdf-file');
+      const file = fileInput.files[0];
+      if (!file) return toast('Seleziona un file PDF');
+      const title = document.getElementById('pdf-title').value.trim() || file.name;
+      const buffer = await file.arrayBuffer();
+
+      const db = await openDb();
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).put({
+        id: Date.now(),
+        title,
+        name: file.name,
+        size: file.size,
+        addedAt: new Date().toISOString().slice(0, 10),
+        data: buffer
+      });
+      await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+
+      document.getElementById('pdf-title').value = '';
+      fileInput.value = '';
+      renderPdfs();
+      toast('PDF salvato');
+    }
+
+    async function listPdfs() {
+      const db = await openDb();
+      return new Promise((resolve, reject) => {
+        const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).getAll();
+        req.onsuccess = () => resolve(req.result.sort((a, b) => b.id - a.id));
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function openPdf(id) {
+      const db = await openDb();
+      const item = await new Promise((resolve, reject) => {
+        const req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(id);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      if (!item) return;
+      const blob = new Blob([item.data], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+
+    async function deletePdf(id) {
+      const db = await openDb();
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(id);
+      await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+      renderPdfs();
+      toast('PDF eliminato');
+    }
+
+    async function renderPdfs() {
+      const items = await listPdfs();
+      document.getElementById('kpi-pdfs').textContent = items.length;
+      const container = document.getElementById('pdfs-list');
+      if (!items.length) {
+        container.innerHTML = '<div class="item-sub">Nessun PDF salvato.</div>';
+        return;
+      }
+      container.innerHTML = items.map(p => `
+        <div class="item">
+          <div>
+            <div class="item-title">${escapeHtml(p.title)}</div>
+            <div class="item-sub">${p.addedAt} • ${(p.size / 1024).toFixed(0)} KB</div>
+          </div>
+          <div class="actions">
+            <button class="btn sm secondary" onclick="openPdf(${p.id})">Apri</button>
+            <button class="btn sm danger" onclick="deletePdf(${p.id})">Elimina</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function exportBackup() {
+      const payload = { exportedAt: new Date().toISOString(), shifts: getShifts() };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'backup-ore.json';
+      a.click();
+      toast('Backup esportato');
+    }
+
+    function importBackup(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!Array.isArray(parsed.shifts)) return toast('File non valido');
+          setShifts(parsed.shifts);
+          renderShifts();
+          toast('Backup ripristinato');
+        } catch {
+          toast('Errore lettura file');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function renderAll() {
+      renderShifts();
+      renderPdfs();
+    }
+
+    const now = new Date();
+    document.getElementById('date-input').valueAsDate = now;
+    document.getElementById('month-filter').value = now.toISOString().slice(0, 7);
+    renderAll();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
